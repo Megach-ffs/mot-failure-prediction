@@ -7,14 +7,12 @@ from pathlib import Path
 
 import pandas as pd
 
-from motfail.features import FEATURES
+from motfail.features import FEATURES, age_band
 
 APP_SAMPLE_NAME = "app_sample_2025.parquet"
 CLEANING_REPORT_NAME = "cleaning_report.csv"
 REBUILD_HINT = "Build it with: uv run python scripts/make_app_data.py"
 
-AGE_BINS = [0, 3, 6, 9, 12, 15, 20, 200]
-AGE_LABELS = ["<3", "3–5", "6–8", "9–11", "12–14", "15–19", "20+"]
 
 # Model features plus what the pages need for display and for respecting the split
 APP_COLUMNS = ["test_id", "test_date", "fail", "test_result", "split", *FEATURES]
@@ -40,7 +38,7 @@ def load_app_sample(path: Path | str | None = None) -> pd.DataFrame:
     if not path.exists():
         raise FileNotFoundError(f"App data not found at {path}. {REBUILD_HINT}")
     df = pd.read_parquet(path)
-    df["age_band"] = pd.cut(df["vehicle_age"], bins=AGE_BINS, labels=AGE_LABELS, right=False)
+    df["age_band"] = age_band(df["vehicle_age"])
     return df
 
 

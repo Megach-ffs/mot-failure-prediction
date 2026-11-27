@@ -20,6 +20,14 @@ from motfail.clean import check_no_leakage
 # share one group: too few for a level of their own.
 FUEL_GROUPS = {"PE": "Petrol", "DI": "Diesel", "HY": "Hybrid", "ED": "Hybrid", "EL": "Electric"}
 MIN_AGE_FOR_RATE = 1.0  # years; keeps miles-per-year finite for very young cars
+# Age bands (years) for display and for the group-rate baseline; the first MOT is due at 3 years
+AGE_BINS = [0, 3, 6, 9, 12, 15, 20, 200]
+AGE_LABELS = ["<3", "3–5", "6–8", "9–11", "12–14", "15–19", "20+"]
+
+
+def age_band(vehicle_age: pd.Series) -> pd.Series:
+    """Vehicle age in years → band label (categorical; missing age stays missing)."""
+    return pd.cut(vehicle_age, bins=AGE_BINS, labels=AGE_LABELS, right=False)
 HISTORY_COUNTS = ["prev_items_A", "prev_items_F", "prev_items_M", "prev_items_P", "prev_dangerous"]
 
 # The model's inputs, by how the pipeline treats them.

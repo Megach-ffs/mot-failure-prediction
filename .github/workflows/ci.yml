@@ -7,6 +7,7 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -24,7 +25,9 @@ jobs:
       - name: Tests
         run: uv run pytest -q
 
-      - name: Notebook runs top to bottom
+      - name: Notebook runs top to bottom (smaller searches)
+        env:
+          MOTFAIL_FAST: "1"
         run: uv run jupyter nbconvert --to notebook --execute --output "$RUNNER_TEMP/executed.ipynb" notebooks/MLDA_CW1.ipynb
 
       - name: requirements.txt matches uv.lock
