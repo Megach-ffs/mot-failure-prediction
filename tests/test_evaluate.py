@@ -153,3 +153,30 @@ def test_bootstrap_ci_equals_resampling_rows():
         stats.append(average_precision_score(y[i], p[i]))
     _, lo, hi = bootstrap_ci(y, p, "pr_auc", n_boot=20, seed=42)
     assert (lo, hi) == pytest.approx(tuple(np.percentile(stats, [2.5, 97.5])), rel=1e-12)
+
+
+def test_cost_threshold():
+    from motfail.evaluate import cost_threshold
+
+    assert cost_threshold(3) == pytest.approx(0.25)
+    assert cost_threshold(1) == pytest.approx(0.5)
+    assert cost_threshold(5) == pytest.approx(1 / 6)
+    with pytest.raises(ValueError):
+        cost_threshold(0)
+
+
+def test_cost_threshold_minimises_expected_cost_when_calibrated():
+    from motfail.evaluate import cost_threshold
+
+    # calibrated scores: a car with score p fails with probability p
+    rng = np.random.default_rng(8)
+    p = rng.random(200_000)
+    y = (rng.random(200_000) < p).astype(int)
+    c = 3.0
+
+    def cost(t):
+        m = threshold_metrics(y, p, t)
+        return c * m["fn"] + m["fp"]
+
+    t_star = cost_threshold(c)
+    assert all(cost(t_star) <= cost(t) for t in (0.1, 0.15, 0.2, 0.3, 0.35, 0.5))

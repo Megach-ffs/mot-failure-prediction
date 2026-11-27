@@ -6,8 +6,11 @@ Conventions used everywhere (notebook sections D and E, and the app):
 - PR-AUC is **average precision** (sklearn `average_precision_score`): the step-wise
   area under the precision-recall curve. The trapezoid rule over-estimates it on a
   PR curve, so it is not used.
-- The threshold is chosen on validation data only (F2-max, lecture 9: a missed fail
-  costs a buyer more than a false alarm). The test set is scored once, in E.1.
+- The operating threshold comes from costs, not from maximising a score (D13):
+  with calibrated probabilities, predicting "fail" is the cheaper decision when
+  p >= 1 / (1 + c), where c = cost of a missed fail / cost of a false alarm
+  (`cost_threshold`). F-beta-max thresholds (`best_threshold`) are kept for
+  comparison. Thresholds are set on validation data; the test set is scored once (E.1).
 """
 
 from __future__ import annotations
@@ -85,6 +88,17 @@ def ranking_metrics(y, p, reference: float | None = None) -> dict[str, float]:
         "brier_skill": 1 - _div(brier, brier_ref),
         "log_loss": float(log_loss(y, np.clip(p, 1e-15, 1 - 1e-15))),
     }
+
+
+def cost_threshold(cost_ratio: float) -> float:
+    """Threshold that minimises expected cost for calibrated probabilities.
+
+    Flag a car when the expected cost of passing it, p · c, exceeds that of
+    flagging it, (1 - p) · 1, i.e. when p >= 1 / (1 + c). c = 3 gives 0.25.
+    """
+    if cost_ratio <= 0:
+        raise ValueError("cost_ratio must be positive")
+    return 1.0 / (1.0 + cost_ratio)
 
 
 def best_threshold(y_val, p_val, beta: float = 2.0) -> float:

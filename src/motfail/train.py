@@ -31,6 +31,9 @@ from motfail.pipeline import SEED, make_preprocessor
 FAST = os.environ.get("MOTFAIL_FAST") == "1"
 SEARCH_ROWS = 50_000 if FAST else 200_000  # train rows used by each hyper-parameter search
 N_ITER = 4 if FAST else 20  # random-search candidates per model
+FOREST_ROWS = SEARCH_ROWS // 2  # the forest is the slowest model to fit (D12)
+FOREST_ITER = 3 if FAST else 12
+FIT_ALL_TRAIN = not FAST  # final refits use all 700k training rows (in CI: the search rows)
 # Parallel CV workers. Each worker holds its own copy of the training data, so this is
 # capped so the notebook fits a 10 GB laptop (one worker per core, 20 here, risks running out of memory).
 N_JOBS = min(4, os.cpu_count() or 1)
@@ -164,6 +167,19 @@ def tune(name: str, X, y, sampler=None, n_iter: int = N_ITER) -> RandomizedSearc
         cv=cv_folds(), n_jobs=N_JOBS, random_state=SEED, return_train_score=True,
     )  # fmt: skip
     return search.fit(X, y)
+
+
+def top_results(search, n: int = 5) -> pd.DataFrame:
+    """The n best candidates of a search: their parameters, CV mean ± sd of PR-AUC and
+    ROC-AUC, and the train-fold PR-AUC (a large train - CV gap means overfitting)."""
+    r = pd.DataFrame(search.cv_results_).sort_values("rank_test_pr_auc").head(n)
+    params = pd.json_normalize(r["params"].tolist()).rename(columns=lambda c: c.removeprefix("clf__"))
+    out = pd.DataFrame({
+        "PR-AUC": r["mean_test_pr_auc"].to_numpy(), "± sd": r["std_test_pr_auc"].to_numpy(),
+        "ROC-AUC": r["mean_test_roc_auc"].to_numpy(), "train PR-AUC": r["mean_train_pr_auc"].to_numpy(),
+        "fit s": r["mean_fit_time"].to_numpy(),
+    })  # fmt: skip
+    return pd.concat([params, out], axis=1)
 
 
 MAX_MODEL_MB = 50

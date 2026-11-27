@@ -142,3 +142,13 @@ def test_save_model_round_trip_and_size_limit(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="limit"):
         train.save_model(pipe, tmp_path / "big.joblib")
     assert not (tmp_path / "big.joblib").exists()
+
+
+def test_top_results_lists_the_best_first():
+    from motfail.train import top_results, tune
+
+    X, y = _xy()
+    table = top_results(tune("knn", X, y), n=3)
+    assert len(table) == 3
+    assert {"n_neighbors", "weights", "PR-AUC", "± sd", "train PR-AUC"} <= set(table.columns)
+    assert table["PR-AUC"].is_monotonic_decreasing
