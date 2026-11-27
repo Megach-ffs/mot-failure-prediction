@@ -180,3 +180,24 @@ def test_cost_threshold_minimises_expected_cost_when_calibrated():
 
     t_star = cost_threshold(c)
     assert all(cost(t_star) <= cost(t) for t in (0.1, 0.15, 0.2, 0.3, 0.35, 0.5))
+
+
+def test_calibration_error_is_small_for_calibrated_scores_and_large_otherwise():
+    from motfail.evaluate import calibration_error
+
+    rng = np.random.default_rng(9)
+    p = rng.random(100_000)
+    y = (rng.random(100_000) < p).astype(int)
+    ece, worst = calibration_error(y, p)
+    assert ece < 0.01 and worst < 0.02
+    ece_bad, _ = calibration_error(y, np.clip(p + 0.2, 0, 1))  # every score 0.2 too high (until clipped)
+    assert ece_bad > 0.1
+
+
+def test_calibration_error_by_hand():
+    from motfail.evaluate import calibration_error
+
+    # two bins: scores 0.1 (observed 0/2 fail) and 0.9 (observed 1/2 fail)
+    ece, worst = calibration_error([0, 0, 1, 0], [0.1, 0.1, 0.9, 0.9], n_bins=2)
+    assert ece == pytest.approx((0.1 + 0.4) / 2)
+    assert worst == pytest.approx(0.4)

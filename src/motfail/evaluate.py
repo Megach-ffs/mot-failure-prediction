@@ -90,6 +90,19 @@ def ranking_metrics(y, p, reference: float | None = None) -> dict[str, float]:
     }
 
 
+def calibration_error(y, p, n_bins: int = 10) -> tuple[float, float]:
+    """Expected calibration error and the worst bin gap, with equal-frequency bins.
+
+    Cars are sorted by predicted probability and cut into n_bins equal groups; in each,
+    the gap is |observed fail rate - mean prediction|. ECE is the size-weighted mean gap.
+    """
+    df = pd.DataFrame({"y": np.asarray(y, dtype=float), "p": np.asarray(p, dtype=float)})
+    df["bin"] = pd.qcut(df["p"].rank(method="first"), n_bins, labels=False)
+    g = df.groupby("bin").agg(y=("y", "mean"), p=("p", "mean"), n=("y", "size"))
+    gaps = (g["y"] - g["p"]).abs()
+    return float((gaps * g["n"]).sum() / g["n"].sum()), float(gaps.max())
+
+
 def cost_threshold(cost_ratio: float) -> float:
     """Threshold that minimises expected cost for calibrated probabilities.
 

@@ -30,10 +30,16 @@ import sklearn
 import xgboost
 from imblearn.under_sampling import RandomUnderSampler
 from joblib import parallel_config
+from sklearn.calibration import CalibratedClassifierCV
 from sklearn.metrics import average_precision_score
 from sklearn.model_selection import cross_validate, train_test_split, validation_curve
 
-from motfail.evaluate import best_threshold, ranking_metrics, threshold_metrics
+from motfail.evaluate import (
+    best_threshold,
+    calibration_error,
+    ranking_metrics,
+    threshold_metrics,
+)
 from motfail.features import feature_frame
 from motfail.load import repo_root
 from motfail.pipeline import SEED
@@ -253,3 +259,48 @@ def run_all(train_df: pd.DataFrame, val_df: pd.DataFrame) -> dict:
         out["imbalance"][name] = run_imbalance(name, out["search"][name].best_params_,
                                                imbalance_variants(name, y_s), X_s, y_s, X_val, y_val)
     return out
+
+
+# ---------------------------------------------------------------- section E
+def run_calibration(name: str, best_params: dict, X: pd.DataFrame, y, X_val: pd.DataFrame, y_val) -> dict:
+    """E.1: the model uncalibrated vs sigmoid and isotonic calibration (CalibratedClassifierCV,
+    5-fold on X, y), scored on validation. Returns a metrics table and the validation
+    probabilities of each method (for the reliability diagram)."""
+
+    def compute():
+        base = make_pipeline(name).set_params(**best_params)
+        if name in ("forest", "xgb"):
+            base.set_params(clf__n_jobs=-1)
+        methods = {"none": base,
+                   "sigmoid": CalibratedClassifierCV(base, method="sigmoid", cv=cv_folds()),
+                   "isotonic": CalibratedClassifierCV(base, method="isotonic", cv=cv_folds())}
+        rows, probs = [], {}
+        for method, model in methods.items():
+            start = time.time()
+            model.fit(X, y)
+            fit_s = time.time() - start
+            p = probs[method] = model.predict_proba(X_val)[:, 1].astype("float32")
+            rm = ranking_metrics(y_val, p)
+            ece, worst = calibration_error(y_val, p)
+            rows.append({"calibration": method, "Brier": rm["brier"], "log loss": rm["log_loss"],
+                         "PR-AUC": rm["pr_auc"], "ECE": ece, "worst bin gap": worst,
+                         "mean p": float(p.mean()), "fit s": fit_s})
+            log(f"  calibration {method}: Brier {rm['brier']:.5f}, ECE {ece:.4f}")
+        return {"table": pd.DataFrame(rows).set_index("calibration"), "p_val": probs}
+
+    key = fingerprint("calibration", name, best_params, data_hash(X, y), data_hash(X_val, y_val))
+    return cached(f"calibration_{name}", key, compute)
+
+
+def run_test(name: str, best_params: dict, X_fit: pd.DataFrame, y_fit, X_test: pd.DataFrame) -> np.ndarray:
+    """E.3 only: refit a tuned model exactly as in run_refit and return its test probabilities.
+    Called once every choice is fixed; nothing is tuned on its output."""
+
+    def compute():
+        pipe = make_pipeline(name).set_params(**best_params)
+        if name in ("forest", "xgb"):
+            pipe.set_params(clf__n_jobs=-1)
+        return pipe.fit(X_fit, y_fit).predict_proba(X_test)[:, 1].astype("float32")
+
+    key = fingerprint("test", name, best_params, data_hash(X_fit, y_fit), data_hash(X_test, np.zeros(len(X_test))))
+    return cached(f"test_{name}", key, compute)
