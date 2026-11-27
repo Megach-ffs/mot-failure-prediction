@@ -24,3 +24,6 @@ desktop.ini
 *.swp
 .vscode/
 .idea/
+
+# Section D cache: full-run results are committed (small); fast-mode (CI) ones are not
+models/cache/*-fast.joblib

@@ -31,12 +31,13 @@ from motfail.pipeline import SEED, make_preprocessor
 FAST = os.environ.get("MOTFAIL_FAST") == "1"
 SEARCH_ROWS = 50_000 if FAST else 200_000  # train rows used by each hyper-parameter search
 N_ITER = 4 if FAST else 20  # random-search candidates per model
-FOREST_ROWS = SEARCH_ROWS // 2  # the forest is the slowest model to fit (D12)
-FOREST_ITER = 3 if FAST else 12
 FIT_ALL_TRAIN = not FAST  # final refits use all 700k training rows (in CI: the search rows)
 # Parallel CV workers. Each worker holds its own copy of the training data, so this is
 # capped so the notebook fits a 10 GB laptop (one worker per core, 20 here, risks running out of memory).
 N_JOBS = min(4, os.cpu_count() or 1)
+# Threads for each forest/XGBoost fit inside a CV worker, so the 4 workers fill the cores.
+# Measured (D12): a 5-fold forest CV ran 2.6x faster with 5 threads per fit than with 1.
+THREADS_PER_FIT = max(1, (os.cpu_count() or 1) // N_JOBS)
 
 MISSING = "(missing)"
 
@@ -97,8 +98,8 @@ class GroupRateClassifier(ClassifierMixin, BaseEstimator):
 
 
 # ---------------------------------------------------------------- the model zoo (section D)
-# Each model sits behind the same preprocessor (motfail.pipeline). Models run
-# single-threaded: the searches parallelise across CV folds instead (N_JOBS).
+# Each model sits behind the same preprocessor (motfail.pipeline). The searches run
+# N_JOBS CV folds in parallel; forest and XGBoost also use THREADS_PER_FIT threads each.
 MODELS = {
     "dummy": lambda: DummyClassifier(strategy="prior"),
     "logreg": lambda: LogisticRegression(max_iter=2000),
@@ -106,8 +107,9 @@ MODELS = {
     "gnb": lambda: GaussianNB(),
     "tree": lambda: DecisionTreeClassifier(random_state=SEED),
     # 300 trees, not tuned: more trees only lower the variance (and cost time); they do not overfit
-    "forest": lambda: RandomForestClassifier(n_estimators=300, oob_score=True, n_jobs=1, random_state=SEED),
-    "xgb": lambda: XGBClassifier(tree_method="hist", eval_metric="aucpr", n_jobs=1, random_state=SEED),
+    "forest": lambda: RandomForestClassifier(
+        n_estimators=300, oob_score=True, n_jobs=THREADS_PER_FIT, random_state=SEED),
+    "xgb": lambda: XGBClassifier(tree_method="hist", eval_metric="aucpr", n_jobs=THREADS_PER_FIT, random_state=SEED),
 }
 
 # Search spaces (sampled by RandomizedSearchCV). Imbalance settings (class_weight,
@@ -125,7 +127,7 @@ SEARCH_SPACES = {
     },
     "forest": {
         "clf__max_features": ["sqrt", 0.3],
-        "clf__min_samples_leaf": loguniform(1e-4, 2.5e-3),  # 10 to 250 rows of 100k
+        "clf__min_samples_leaf": loguniform(1e-4, 2.5e-3),  # 20 to 500 rows of 200k
         "clf__max_depth": [10, 16, None],
     },
     "xgb": {
