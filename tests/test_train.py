@@ -74,3 +74,71 @@ def test_extra_keys_and_sklearn_cross_validation():
     assert clone(model).get_params()["keys"] == ("age_band", "prev_result", "make_model")
     scores = cross_val_score(model, X, y, cv=3, scoring="roc_auc")
     assert scores.mean() > 0.7  # it learns the prev_result signal
+
+
+# ---------------------------------------------------------------- the model zoo
+def _xy(n=400, seed=0):
+    from test_pipeline import _clean_frame
+
+    from motfail import features as f
+
+    return f.feature_frame(f.add_features(_clean_frame(n, seed)))
+
+
+@pytest.mark.parametrize("name", ["dummy", "logreg", "knn", "gnb", "tree", "forest", "xgb"])
+def test_every_model_fits_behind_the_preprocessor(name):
+    from motfail.train import make_pipeline
+
+    X, y = _xy()
+    pipe = make_pipeline(name)
+    if name == "forest":
+        pipe.set_params(clf__n_estimators=20)
+    if name == "xgb":
+        pipe.set_params(clf__n_estimators=20)
+    p = pipe.fit(X, y).predict_proba(X)[:, 1]
+    assert p.shape == (len(X),)
+    assert ((p >= 0) & (p <= 1)).all()
+
+
+def test_tune_returns_prefixed_params_and_refits_on_pr_auc():
+    from motfail.train import tune
+
+    X, y = _xy()
+    search = tune("logreg", X, y, n_iter=2)
+    assert search.best_params_ and all(k.startswith("clf__") for k in search.best_params_)
+    assert search.refit == "pr_auc"
+    assert {"mean_test_pr_auc", "mean_test_roc_auc"} <= set(search.cv_results_)
+
+
+def test_a_small_list_space_is_searched_exhaustively():
+    from motfail.train import tune
+
+    X, y = _xy()
+    search = tune("knn", X, y, n_iter=50)  # the knn space has 5 × 2 = 10 combinations
+    assert len(search.cv_results_["params"]) == 10
+
+
+def test_undersampling_changes_only_the_training_rows():
+    from imblearn.under_sampling import RandomUnderSampler
+
+    from motfail.train import make_pipeline
+
+    X, y = _xy(600)
+    pipe = make_pipeline("logreg", sampler=RandomUnderSampler(random_state=0))
+    pipe.fit(X.iloc[:400], y.iloc[:400])
+    assert pipe.predict_proba(X.iloc[400:]).shape == (200, 2)  # every scored row kept
+
+
+def test_save_model_round_trip_and_size_limit(tmp_path, monkeypatch):
+    from motfail import train
+
+    X, y = _xy()
+    pipe = train.make_pipeline("logreg").fit(X, y)
+    size = train.save_model(pipe, tmp_path / "m.joblib")
+    assert 0 < size < 1
+    loaded = train.load_model(tmp_path / "m.joblib")
+    assert np.allclose(loaded.predict_proba(X), pipe.predict_proba(X))
+    monkeypatch.setattr(train, "MAX_MODEL_MB", 1e-6)
+    with pytest.raises(ValueError, match="limit"):
+        train.save_model(pipe, tmp_path / "big.joblib")
+    assert not (tmp_path / "big.joblib").exists()
