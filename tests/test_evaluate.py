@@ -201,3 +201,39 @@ def test_calibration_error_by_hand():
     ece, worst = calibration_error([0, 0, 1, 0], [0.1, 0.1, 0.9, 0.9], n_bins=2)
     assert ece == pytest.approx((0.1 + 0.4) / 2)
     assert worst == pytest.approx(0.4)
+
+
+def test_grouped_permutation_importance_finds_the_signal_and_ignores_noise():
+    import pandas as pd
+
+    from motfail.evaluate import grouped_permutation_importance
+
+    rng = np.random.default_rng(10)
+    n = 5000
+    signal = rng.normal(size=n)
+    X = pd.DataFrame({"a": signal, "a_copy": signal + rng.normal(0, 0.01, n), "noise": rng.normal(size=n)})
+    y = (signal + rng.normal(0, 0.5, n) > 0.5).astype(int)
+
+    def predict(frame):
+        return 1 / (1 + np.exp(-(frame["a"] + frame["a_copy"]) / 2))
+
+    imp = grouped_permutation_importance(
+        predict, X, y, {"a": ["a"], "noise": ["noise"], "a and its copy": ["a", "a_copy"]}, n_repeats=3)
+    drop = imp.set_index("feature")["PR-AUC drop"]
+    assert drop["noise"] == pytest.approx(0, abs=1e-12)
+    assert drop["a and its copy"] > drop["a"] > 0  # the copy hides part of a's importance
+    assert list(X.columns) == ["a", "a_copy", "noise"]  # the input is not modified
+
+
+def test_group_metrics_by_hand():
+    from motfail.evaluate import group_metrics
+
+    y = [1, 0, 1, 0, 1, 1]
+    p = [0.9, 0.6, 0.2, 0.1, 0.8, 0.7]
+    g = ["A", "A", "A", "A", "B", "B"]
+    t = group_metrics(y, p, g, threshold=0.5)
+    assert t.loc["A", "tests"] == 4 and t.loc["A", "recall"] == pytest.approx(0.5)
+    assert t.loc["A", "false-positive rate"] == pytest.approx(0.5)
+    assert t.loc["A", "calibration gap"] == pytest.approx(0.45 - 0.5)
+    assert t.loc["B", "recall"] == 1.0
+    assert list(group_metrics(y, p, g, 0.5, min_tests=3).index) == ["A"]

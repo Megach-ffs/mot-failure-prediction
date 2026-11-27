@@ -37,6 +37,7 @@ from sklearn.model_selection import cross_validate, train_test_split, validation
 from motfail.evaluate import (
     best_threshold,
     calibration_error,
+    grouped_permutation_importance,
     ranking_metrics,
     threshold_metrics,
 )
@@ -304,3 +305,36 @@ def run_test(name: str, best_params: dict, X_fit: pd.DataFrame, y_fit, X_test: p
 
     key = fingerprint("test", name, best_params, data_hash(X_fit, y_fit), data_hash(X_test, np.zeros(len(X_test))))
     return cached(f"test_{name}", key, compute)
+
+
+def run_fit_predict(tag: str, name: str, best_params: dict, X_fit: pd.DataFrame, y_fit,
+                    X_eval: pd.DataFrame) -> np.ndarray:
+    """Fit a tuned model on the given rows/labels and return probabilities for X_eval
+    (E.6 robustness checks: another target definition, a time-based split)."""
+
+    def compute():
+        pipe = make_pipeline(name).set_params(**best_params)
+        if name in ("forest", "xgb"):
+            pipe.set_params(clf__n_jobs=-1)
+        return pipe.fit(X_fit, y_fit).predict_proba(X_eval)[:, 1].astype("float32")
+
+    key = fingerprint("fit_predict", tag, name, best_params, data_hash(X_fit, y_fit),
+                      data_hash(X_eval, np.zeros(len(X_eval))))
+    return cached(f"{tag}_{name}", key, compute)
+
+
+def run_importance(name: str, best_params: dict, X_fit: pd.DataFrame, y_fit, X_val: pd.DataFrame, y_val,
+                   groups: dict[str, list[str]], n_repeats: int = 5) -> pd.DataFrame:
+    """E.4: grouped permutation importance (PR-AUC drop) on validation for a refitted model."""
+
+    def compute():
+        pipe = make_pipeline(name).set_params(**best_params)
+        if name in ("forest", "xgb"):
+            pipe.set_params(clf__n_jobs=-1)
+        pipe.fit(X_fit, y_fit)
+        return grouped_permutation_importance(lambda X: pipe.predict_proba(X)[:, 1], X_val, y_val, groups,
+                                              n_repeats=n_repeats, seed=SEED)
+
+    key = fingerprint("importance", name, best_params, groups, n_repeats, data_hash(X_fit, y_fit),
+                      data_hash(X_val, y_val))
+    return cached(f"importance_{name}", key, compute)

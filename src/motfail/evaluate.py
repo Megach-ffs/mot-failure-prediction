@@ -214,3 +214,44 @@ def lift_table(y, p, n_bins: int = 10) -> pd.DataFrame:
     t["lift"] = t["fail_rate"] / df["y"].mean()
     t["cum_share_of_fails"] = (t["fail_rate"] * t["tests"]).cumsum() / df["y"].sum()
     return t
+
+
+def grouped_permutation_importance(predict, X: pd.DataFrame, y, groups: dict[str, list[str]],
+                                   n_repeats: int = 5, seed: int = 42) -> pd.DataFrame:
+    """Drop in PR-AUC when the columns of each group are shuffled together (same row order).
+
+    `predict` maps a feature frame to fail probabilities. Shuffling correlated columns
+    together (e.g. all previous-test features) measures what the group adds as a
+    whole; shuffled one at a time, correlated features hide each other's importance.
+    """
+    y = np.asarray(y)
+    base = average_precision_score(y, predict(X))
+    rng = np.random.default_rng(seed)
+    rows = []
+    for name, cols in groups.items():
+        drops = []
+        for _ in range(n_repeats):
+            Xp = X.copy()
+            order = rng.permutation(len(X))
+            for col in cols:
+                Xp[col] = X[col].to_numpy()[order]
+            drops.append(base - average_precision_score(y, predict(Xp)))
+        rows.append({"feature": name, "columns": len(cols), "PR-AUC drop": float(np.mean(drops)),
+                     "± sd": float(np.std(drops))})
+    return pd.DataFrame(rows).sort_values("PR-AUC drop", ascending=False).reset_index(drop=True)
+
+
+def group_metrics(y, p, groups, threshold: float, min_tests: int = 0) -> pd.DataFrame:
+    """Per-group error rates at a threshold: tests, fail rate, mean prediction, calibration
+    gap (mean prediction - fail rate), recall (TPR), false-positive rate and precision."""
+    df = pd.DataFrame({"y": np.asarray(y).astype(int), "p": np.asarray(p, dtype=float),
+                       "g": np.asarray(groups, dtype=object)})
+    rows = []
+    for g, d in df.groupby("g", sort=True):
+        if len(d) < min_tests:
+            continue
+        m = threshold_metrics(d["y"], d["p"], threshold)
+        rows.append({"group": g, "tests": len(d), "fail rate": d["y"].mean(), "mean p": d["p"].mean(),
+                     "calibration gap": d["p"].mean() - d["y"].mean(), "recall": m["tpr"],
+                     "false-positive rate": 1 - m["tnr"], "precision": m["precision"]})
+    return pd.DataFrame(rows).set_index("group")
