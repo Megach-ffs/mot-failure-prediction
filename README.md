@@ -12,12 +12,13 @@ The project has two audiences:
 
 The project is an end-to-end pipeline (data → EDA → preparation → models → evaluation) in a reproducible Jupyter notebook, with an interactive multi-page Streamlit app.
 
-> Status: in development (November 2026).
-> - **Done:** data pipeline for all of 2025 (1M-test analysis sample + previous-test history from 2023–2024 with a fixed 2-year look-back); notebook sections A (data and joins), B (EDA) and C (cleaning with counts, missing values, leakage guard, features, stratified 70/15/15 split, preprocessing pipeline, feature ablation); app Home, Explore (filters) and Preprocessing pages; CI.
-> - **Planned:** models (D), evaluation (E); app Train, Predict and Evaluate pages; Dockerfile.
+> Status (November 2026): complete end to end.
+> - **Notebook** (`notebooks/MLDA_CW1.ipynb`): A data and joins, B EDA, C preparation, D modelling (six model families tuned with 5-fold CV, imbalance comparison, validation selection), E evaluation (calibration, a cost-based threshold, the test set scored once, importance, fairness, robustness).
+> - **Final model:** XGBoost. On 149,944 unseen tests: PR-AUC 0.490 (random: 0.281), ROC-AUC 0.717, calibrated probabilities (ECE 0.0035); at the cost-based threshold 0.25 it finds 73% of failing cars.
+> - **App:** Home, Explore, Preprocessing, Train (fit a model live), Predict (one car's probability with its main drivers), Evaluate (test results, curves, threshold explorer).
 
 ## Data
-DVSA *Anonymised MOT tests and results*: 2025 test result extracts, joined with the 2024 result and test-item (defect) extracts for each car's previous test. How the files were built, the sampling rules and the data-quality findings are in `data/SOURCE.md`.
+DVSA *Anonymised MOT tests and results*: 2025 test result extracts, joined with the 2023 and 2024 result and test-item (defect) extracts for each car's previous test (2-year look-back). How the files were built, the sampling rules and the data-quality findings are in `data/SOURCE.md`.
 Source: https://www.data.gov.uk/dataset/c63fca52-ae4c-4b75-bab5-8b4735e1a4c9/anonymised-mot-tests-and-results
 
 Contains public sector information licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
@@ -33,6 +34,10 @@ uv run pytest                             # run the test suite
 uv run jupyter lab notebooks/MLDA_CW1.ipynb   # the analysis notebook
 uv run streamlit run app/Home.py          # start the app
 ```
+
+**Re-running the notebook.** The section D searches take about 80 minutes, so their results are cached in `models/cache/` (each with a fingerprint of its inputs; a changed input is recomputed). With the cache the notebook runs in about 5 minutes. To recompute everything: `MOTFAIL_RERUN=1 uv run python scripts/run_searches.py`, then run the notebook. `MOTFAIL_FAST=1` runs a small version (used by CI).
+
+**Docker.** `docker build -t mot-failure . && docker run -p 8501:8501 mot-failure`, then open http://localhost:8501.
 
 If you prefer pip: `python -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`. That installs what the app needs; to run the notebook too, add `pip install jupyterlab`. Run everything from the repository root.
 

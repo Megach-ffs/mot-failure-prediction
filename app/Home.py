@@ -32,9 +32,9 @@ rectification). Both mean the car *arrived* in a failing state.
 **Pages**
 - **Explore**: fail rates by age, fuel, make, region and the previous MOT's result, with filters
 - **Preprocessing**: every cleaning rule with its count, missing values, scaling and encoding
-- **Train**: retrain a model live with your own settings *(week 3)*
-- **Predict**: your car's fail probability and main risk factors *(week 3)*
-- **Evaluate**: model comparison, ROC/PR curves, threshold explorer *(week 3)*
+- **Train**: retrain a model live with your own settings and compare it with the final model
+- **Predict**: your car's fail probability, what drives it, and cheap checks before the test
+- **Evaluate**: test-set results, model comparison, curves, calibration and a threshold explorer
 """
 )
 period = pd.to_datetime(df["test_date"])

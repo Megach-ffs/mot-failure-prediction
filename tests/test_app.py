@@ -101,3 +101,54 @@ def test_preprocessing_controls_work():
     at.slider[0].set_value(300).run()
     assert not at.exception
     assert at.metric[0].value == "1,000,000"
+
+
+def _page(name):
+    return str(ROOT / "app" / "pages" / name)
+
+
+def test_predict_gives_a_probability_and_handles_unknowns():
+    at = AppTest.from_file(_page("4_Predict.py"), default_timeout=120).run()
+    assert not at.exception
+    first = at.metric[0].value
+    assert first.endswith("%") and 0 <= int(first.rstrip("%")) <= 100
+    at.number_input[1].set_value(0)  # engine size unknown
+    at.number_input[2].set_value(0)  # mileage unknown
+    at.button[0].click().run()
+    assert not at.exception
+    assert at.metric[0].value.endswith("%")
+    assert any("Cheap checks" in s.value for s in at.subheader)
+
+
+def test_predict_raises_risk_after_a_failed_mot():
+    at = AppTest.from_file(_page("4_Predict.py"), default_timeout=120).run()
+    passed = int(at.metric[0].value.rstrip("%"))
+    at.radio[0].set_value("F")
+    at.number_input[7].set_value(4)  # failure items at the last MOT
+    at.button[0].click().run()
+    assert not at.exception
+    assert int(at.metric[0].value.rstrip("%")) > passed
+
+
+def test_evaluate_threshold_explorer_matches_the_saved_counts():
+    from motfail.app_data import load_metrics
+
+    m = load_metrics()
+    at = AppTest.from_file(_page("5_Evaluate.py"), default_timeout=60).run()
+    assert not at.exception
+    at.slider[1].set_value(0.0).run()  # threshold 0: every car is flagged
+    recall = next(x for x in at.metric if x.label.startswith("Recall (fails"))
+    assert recall.value == "100.0%"
+    flagged = next(x for x in at.metric if x.label == "Cars flagged")
+    assert flagged.value == "100.0%"
+    assert sum(m["hist"]["fail"]) + sum(m["hist"]["pass"]) == m["test_rows"]
+
+
+def test_train_page_warns_when_a_tree_overfits():
+    at = AppTest.from_file(_page("3_Train.py"), default_timeout=180).run()
+    assert not at.exception
+    at.radio[0].set_value("tree").run()
+    at.slider[0].set_value(20)
+    at.select_slider[0].set_value(1).run()
+    assert not at.exception
+    assert any("Overfitting" in w.value for w in at.warning)

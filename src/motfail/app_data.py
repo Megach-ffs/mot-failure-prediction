@@ -48,3 +48,18 @@ def load_cleaning_report(path: Path | str | None = None) -> pd.DataFrame:
     if not path.exists():
         raise FileNotFoundError(f"Cleaning report not found at {path}. {REBUILD_HINT}")
     return pd.read_csv(path)
+
+
+def models_dir() -> Path:
+    """`models/`, next to `data/` (final_model.joblib and metrics.json, written by notebook E)."""
+    return app_data_dir().parents[1] / "models"
+
+
+def load_metrics(path: Path | str | None = None) -> dict:
+    """Test-set results of the final model, saved by the notebook (E, 'Saving the final model')."""
+    import json
+
+    path = Path(path) if path is not None else models_dir() / "metrics.json"
+    if not path.exists():
+        raise FileNotFoundError(f"Model results not found at {path}. Run the notebook (section E) to create them.")
+    return json.loads(path.read_text())
