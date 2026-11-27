@@ -30,7 +30,7 @@ left with a fail (**F**), or the defects were fixed during the test (**PRS**, pa
 rectification). Both mean the car *arrived* in a failing state.
 
 **Pages**
-- **Explore**: fail rates by age, fuel, make, region and last year's result, with filters
+- **Explore**: fail rates by age, fuel, make, region and the previous MOT's result, with filters
 - **Preprocessing**: every cleaning rule with its count, missing values, scaling and encoding
 - **Train**: retrain a model live with your own settings *(week 3)*
 - **Predict**: your car's fail probability and main risk factors *(week 3)*

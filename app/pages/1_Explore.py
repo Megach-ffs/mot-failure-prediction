@@ -61,8 +61,8 @@ with left:
     bar(rate_by(view, "age_band"), "age_band", "By vehicle age", "Age at test (years)")
     prev = rate_by(view, "prev_result")
     prev["prev_result"] = prev["prev_result"].astype(str).map(
-        {"none": "no 2024 test", "P": "passed", "F": "failed", "PRS": "PRS"})
-    bar(prev, "prev_result", "By last year's result", "2024 MOT result")
+        {"none": "no test in 2 years", "P": "passed", "F": "failed", "PRS": "PRS"})
+    bar(prev, "prev_result", "By the previous MOT's result", "Previous MOT (within 2 years)")
 with right:
     bar(rate_by(view, "fuel_group").sort_values("fail_rate"), "fuel_group", "By fuel", "Fuel")
     bar(rate_by(view, "make", top=15), "make", f"Makes with the highest fail rate (≥ {MIN_TESTS} tests)",

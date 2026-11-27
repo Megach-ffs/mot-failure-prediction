@@ -50,6 +50,6 @@ def load_item_group(test_class_id: int = 4) -> pd.DataFrame:
     return df[df["test_class_id"] == test_class_id].reset_index(drop=True)
 
 
-def load_prev_failure_reasons(year: int = 2024) -> pd.DataFrame:
-    """Failure-level items (F, P) at the sample cars' previous tests, counted per rfr_id."""
+def load_prev_failure_reasons(year: int = 2025) -> pd.DataFrame:
+    """Failure-level items (F, P) at the previous tests of the `year` sample cars, counted per rfr_id."""
     return pd.read_csv(processed_path(f"mot_{year}_prev_failure_reasons.csv"))

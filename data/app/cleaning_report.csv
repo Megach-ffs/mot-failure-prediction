@@ -6,7 +6,7 @@ fuel name instead of code,fuel_type,recode to the lookup's code,11818,1.182,1000
 "placeholder 'UNCLASSIFIED', 'UNKNOWN UNKNOWN'",make,set missing,4,0.0,1000000
 "placeholder 'UNCLASSIFIED', '-', '.'",model,set missing,2073,0.207,1000000
 placeholder 'NOT STATED',colour,set missing,7,0.001,1000000
-"invalid reading at either test, or change > 100,000","miles_since_prev, mileage_rollback",set missing,2473,0.247,1000000
+"invalid reading at either test, or change > 100,000","miles_since_prev, mileage_rollback",set missing,2563,0.256,1000000
 mileage 0,test_mileage,set missing,1785,0.178,1000000
 "mileage > 500,000",test_mileage,set missing,79,0.008,1000000
 engine < 50 cc (incl. 0),cylinder_capacity,set missing,50,0.005,1000000

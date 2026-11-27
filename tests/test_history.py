@@ -69,3 +69,19 @@ def test_count_items_per_test():
     assert out.loc[101, "prev_items_A"] == 2
     assert out.loc[102, "prev_items_P"] == 1
     assert out.loc[101, "prev_dangerous"] == 0 and out.loc[102, "prev_dangerous"] == 1
+
+
+def test_look_back_window_is_the_same_for_every_test():
+    sample = pd.DataFrame({
+        "test_id": [1, 2], "vehicle_id": [7, 8],
+        "test_date": pd.to_datetime(["2025-01-10", "2025-12-10"]), "test_mileage": [50_000.0, 50_000.0],
+    })
+    prior = pd.DataFrame({
+        "test_id": [11, 12], "vehicle_id": [7, 8],
+        # 731 days before the first test; 729 days before the second
+        "test_date": pd.to_datetime(["2023-01-09", "2023-12-11"]),
+        "test_result": ["P", "P"], "test_mileage": [40_000.0, 40_000.0],
+    })
+    out = add_previous_test(sample, prior, max_days=730)
+    assert out["has_prev_test"].tolist() == [0, 1]
+    assert add_previous_test(sample, prior)["has_prev_test"].tolist() == [1, 1]  # no window: both found

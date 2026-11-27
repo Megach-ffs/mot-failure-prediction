@@ -13,7 +13,7 @@ The project has two audiences:
 The project is an end-to-end pipeline (data → EDA → preparation → models → evaluation) in a reproducible Jupyter notebook, with an interactive multi-page Streamlit app.
 
 > Status: in development (November 2026).
-> - **Done:** data pipeline for all of 2025 (1M-test analysis sample + previous-test history from 2024); notebook sections A (data and joins), B (EDA) and C (cleaning with counts, missing values, leakage guard, features, stratified 70/15/15 split, preprocessing pipeline, feature ablation); app Home, Explore (filters) and Preprocessing pages; CI.
+> - **Done:** data pipeline for all of 2025 (1M-test analysis sample + previous-test history from 2023–2024 with a fixed 2-year look-back); notebook sections A (data and joins), B (EDA) and C (cleaning with counts, missing values, leakage guard, features, stratified 70/15/15 split, preprocessing pipeline, feature ablation); app Home, Explore (filters) and Preprocessing pages; CI.
 > - **Planned:** models (D), evaluation (E); app Train, Predict and Evaluate pages; Dockerfile.
 
 ## Data

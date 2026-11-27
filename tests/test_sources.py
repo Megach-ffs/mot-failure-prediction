@@ -122,3 +122,41 @@ def test_member_data_range_rejects_compressed_members():
     blob = buf.getvalue()
     with pytest.raises(ValueError, match="stored"):
         member_data_range(zipfile.ZipFile(io.BytesIO(blob)), "c.csv", lambda s, n: blob[s : s + n])
+
+
+def test_pipe_delimited_2023_layout_is_read():
+    import io
+
+    from motfail.sources import iter_item_chunks
+
+    raw = b"test_id|rfr_id|rfr_type_code|location_id|dangerous_mark\n1|30305|A|7|\n2|30823|F|243|D\n"
+    out = pd.concat(iter_item_chunks(io.BytesIO(raw), sep="|"))
+    assert out["rfr_type_code"].tolist() == ["A", "F"] and out["dangerous_mark"].isna().tolist() == [True, False]
+
+
+def test_unzip_stream_reads_a_member(tmp_path):
+    import zipfile
+
+    from motfail.sources import unzip_stream
+
+    path = tmp_path / "x.zip"
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("test_item.csv", "a|b\n1|2\n")
+    with unzip_stream(path, "test_item.csv") as f:
+        assert f.read() == b"a|b\n1|2\n"
+
+
+def test_2023_results_layout_without_completed_date():
+    import io
+
+    from motfail.sources import LEGACY_RESULT_COLUMNS, iter_filtered_chunks
+
+    raw = (
+        b"test_id|vehicle_id|test_date|test_class_id|test_type|test_result|test_mileage|postcode_area"
+        b"|make|model|colour|fuel_type|cylinder_capacity|first_use_date\n"
+        b"1994821045|838565361|2023-01-02|4|NT|P|179357|NW|TOYOTA|PRIUS +|WHITE|HY|1798|2016-06-17\n"
+        b"2|3|2023-01-02|4|RT|P|1|NW|A|B|C|PE|1|2016-06-17\n"
+    )
+    out = pd.concat(iter_filtered_chunks(io.BytesIO(raw), sep="|", columns=LEGACY_RESULT_COLUMNS))
+    assert out["test_id"].tolist() == [1994821045]  # the retest (RT) is filtered out
+    assert "completed_date" not in out.columns

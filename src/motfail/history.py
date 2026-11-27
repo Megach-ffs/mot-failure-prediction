@@ -10,8 +10,13 @@ from __future__ import annotations
 import pandas as pd
 
 
-def add_previous_test(sample: pd.DataFrame, prior: pd.DataFrame) -> pd.DataFrame:
+def add_previous_test(
+    sample: pd.DataFrame, prior: pd.DataFrame, max_days: int | None = None
+) -> pd.DataFrame:
     """Attach previous-test features to `sample`, keeping its rows and order.
+
+    max_days: look back at most this many days (a test further back counts as
+    "no previous test"), so every sample test gets the same window.
 
     sample: test_id, vehicle_id, test_date (datetime), test_mileage
     prior:  test_id, vehicle_id, test_date (datetime), test_result, test_mileage
@@ -34,6 +39,7 @@ def add_previous_test(sample: pd.DataFrame, prior: pd.DataFrame) -> pd.DataFrame
         by="vehicle_id",
         direction="backward",
         allow_exact_matches=False,  # a same-day test is not "previous"
+        tolerance=pd.Timedelta(days=max_days) if max_days is not None else None,
     )
     out = merged.sort_values("_row").drop(columns="_row").reset_index(drop=True)
 

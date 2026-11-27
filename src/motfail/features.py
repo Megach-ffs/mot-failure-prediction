@@ -5,7 +5,8 @@ before the split. Anything learned from data (medians, scaling, target means)
 lives in motfail.pipeline and is fitted on training rows only.
 
 Every feature is known before the test starts: the car's details, the test
-date and station area (from the booking), and last year's public MOT history.
+date and station area (from the booking), and the car's public MOT history
+(its latest test in the 2 years before).
 """
 
 from __future__ import annotations

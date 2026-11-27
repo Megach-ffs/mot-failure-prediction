@@ -8,12 +8,16 @@ requests (see scripts/build_dataset.py) without downloading the whole year.
 from __future__ import annotations
 
 import io
+import os
 import struct
+import subprocess
 import time
 import zipfile
 from collections import deque
 from collections.abc import Callable, Iterator
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed
+from contextlib import contextmanager
+from pathlib import Path
 from typing import IO
 
 import pandas as pd
@@ -70,19 +74,27 @@ def member_name(year: int, month: int) -> str:
     return f"dft_test_result_extracts_{year}/dft_test_result_extract_{year}{month:02d}.csv"
 
 
-def iter_filtered_chunks(fileobj: IO[bytes], chunksize: int = 500_000) -> Iterator[pd.DataFrame]:
-    """Read a test-result CSV in chunks, yielding only initial car tests (P/F/PRS)."""
+def iter_filtered_chunks(
+    fileobj: IO[bytes], chunksize: int = 500_000, sep: str = ",", columns: list[str] | None = None
+) -> Iterator[pd.DataFrame]:
+    """Read a test-result CSV in chunks, yielding only initial car tests (P/F/PRS).
+
+    `sep` is "," for the 2024+ monthly extracts and "|" for the 2023 single-file extract.
+    `columns` defaults to RESULT_COLUMNS; the 2023 extract has no `completed_date`.
+    """
+    columns = RESULT_COLUMNS if columns is None else columns
     reader = pd.read_csv(
         fileobj,
-        usecols=RESULT_COLUMNS,
-        dtype=RESULT_DTYPES,
+        sep=sep,
+        usecols=columns,
+        dtype={c: RESULT_DTYPES[c] for c in columns},
         chunksize=chunksize,
         # DVSA writes a quote inside a quoted field as \" (e.g. model "STREETZONE 50 2T 12\"").
         # Without this, the field ends early and the rest of the row shifts columns.
         escapechar="\\",
     )
     for chunk in reader:
-        yield filter_initial_car_tests(chunk[RESULT_COLUMNS])
+        yield filter_initial_car_tests(chunk[columns])
 
 
 def item_zip_url(year: int) -> str:
@@ -96,11 +108,11 @@ def item_member_name(year: int, month: int) -> str:
 
 
 def iter_item_chunks(
-    fileobj: IO[bytes], test_ids: set[int] | None = None, chunksize: int = 1_000_000
+    fileobj: IO[bytes], test_ids: set[int] | None = None, chunksize: int = 1_000_000, sep: str = ","
 ) -> Iterator[pd.DataFrame]:
     """Read a test-item CSV in chunks, optionally keeping only the given test_ids."""
     reader = pd.read_csv(
-        fileobj, usecols=ITEM_COLUMNS, dtype=ITEM_DTYPES, chunksize=chunksize, escapechar="\\"
+        fileobj, sep=sep, usecols=ITEM_COLUMNS, dtype=ITEM_DTYPES, chunksize=chunksize, escapechar="\\"
     )
     for chunk in reader:
         chunk = chunk[ITEM_COLUMNS]
@@ -231,3 +243,54 @@ def read_member(
             chunks.append(chunk)
             print(f"  chunk {i + 1}: kept {len(chunk):,} rows ({time.time() - t0:.0f}s)", flush=True)
     return pd.concat(chunks, ignore_index=True), length
+
+
+# --- 2023: one yearly CSV per zip, pipe-delimited, results compressed with Deflate64 ---
+# Python's zipfile cannot decompress Deflate64, so the zip is downloaded whole
+# (in ranged parts, like the monthly reader) and streamed through Info-ZIP `unzip -p`.
+LEGACY_RESULT_ZIP = "dft_test_result_{year}.zip"  # member: test_result.csv
+LEGACY_ITEM_ZIP = "dft_test_item_{year}.zip"  # member: test_item.csv
+LEGACY_SEP = "|"
+LEGACY_RESULT_COLUMNS = [c for c in RESULT_COLUMNS if c != "completed_date"]  # not in the 2023 file
+
+
+def download_file(url: str, path: Path, workers: int = 4, retries: int = 5) -> Path:
+    """Download `url` to `path` in PART_SIZE range requests, `workers` at a time.
+
+    Skips the download if `path` already exists with the remote size. Writes to
+    a temporary file first, so an interrupted download never looks complete.
+    """
+    size = int(requests.head(url, timeout=TIMEOUT).headers["Content-Length"])
+    if path.exists() and path.stat().st_size == size:
+        print(f"  already downloaded: {path.name}", flush=True)
+        return path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".part")
+    fetch = http_range_fetcher(url, retries=retries)
+    starts = range(0, size, PART_SIZE)
+    t0 = time.time()
+    with open(tmp, "wb") as f:
+        f.truncate(size)
+        fd = f.fileno()
+        with ThreadPoolExecutor(workers) as pool:
+            futures = {pool.submit(fetch, s, min(PART_SIZE, size - s)): s for s in starts}
+            for k, fut in enumerate(as_completed(futures), 1):  # write each part as it lands
+                os.pwrite(fd, fut.result(), futures[fut])
+                if k % 25 == 0 or k == len(futures):
+                    done = min(k * PART_SIZE, size)
+                    print(f"  {path.name}: {done / 1e9:.2f}/{size / 1e9:.2f} GB, "
+                          f"{done / 1e6 / (time.time() - t0):.1f} MB/s", flush=True)
+    os.replace(tmp, path)
+    return path
+
+
+@contextmanager
+def unzip_stream(zip_path: Path, member: str):
+    """A binary stream of one zip member, decompressed by Info-ZIP `unzip -p` (handles Deflate64)."""
+    proc = subprocess.Popen(["unzip", "-p", str(zip_path), member], stdout=subprocess.PIPE)
+    try:
+        yield proc.stdout
+    finally:
+        proc.stdout.close()
+        proc.kill()
+        proc.wait()
