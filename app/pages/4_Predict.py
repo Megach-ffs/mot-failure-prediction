@@ -112,8 +112,11 @@ k1, k2, k3 = st.columns(3)
 k1.metric("Probability of failing", f"{p:.0%}", delta=f"{100 * (p - base_rate):+.0f} points vs the average car",
           delta_color="inverse")
 k2.metric("Riskier than", f"{riskier_than:.0%} of cars", help="Among the 100,000 tested cars of the 2025 app sample.")
-k3.metric(f"Decision at threshold {t:.2f} (c = {cost_ratio:g})",
-          "Likely to fail: check it first" if p >= t else "Likely to pass")
+flagged = p >= t
+k3.metric(f"Decision at threshold {t:.2f} (c = {cost_ratio:g})", "Flag: likely fail" if flagged else "Likely pass")
+if flagged:
+    st.warning(f"At your cost ratio this car is worth checking before the test or the purchase: its probability "
+               f"({p:.0%}) is above the threshold {t:.2f}. Start with the cheap checks below.")
 st.caption(f"The probabilities are calibrated: on unseen test cars, each tenth of predictions was within "
            f"{100 * worst_gap:.1f} points of the real fail rate. Average fail rate: {base_rate:.1%}.")
 

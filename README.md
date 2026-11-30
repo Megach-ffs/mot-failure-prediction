@@ -41,5 +41,21 @@ uv run streamlit run app/Home.py          # start the app
 
 If you prefer pip: `python -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`. That installs what the app needs; to run the notebook too, add `pip install jupyterlab`. Run everything from the repository root.
 
+## Repository layout
+```
+notebooks/MLDA_CW1.ipynb   the analysis: A data and joins, B EDA, C preparation, D modelling, E evaluation
+src/motfail/               the shared code, imported by the notebook, the app and the scripts
+  sources.py, data.py, sampling.py, history.py   reading the DVSA extracts, the sample, previous-test history
+  clean.py, features.py, pipeline.py             cleaning rules, engineered features, split and preprocessing
+  train.py, experiments.py                       model zoo, tuning, cached section D/E experiments
+  evaluate.py, predict.py                        metrics, thresholds, bootstrap; single-car predictions
+  load.py, app_data.py, ui.py, stats.py          file loading, app helpers, Cramér's V
+app/                       Streamlit app: Home.py and pages/ (Explore, Preprocessing, Train, Predict, Evaluate)
+scripts/                   rebuild the data (build_dataset, make_sample, build_history, make_app_data) and the experiments (run_searches)
+data/                      processed analysis files, app sample, DVSA lookups; SOURCE.md documents every file
+models/                    final_model.joblib, metrics.json, cache/ (section D/E results)
+tests/                     pytest suite (pipeline, leakage guard, metrics, app pages)
+```
+
 ## Licence
 Code: MIT (see `LICENSE`). Data: Open Government Licence v3.0.
