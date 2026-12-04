@@ -152,3 +152,17 @@ def test_train_page_warns_when_a_tree_overfits():
     at.select_slider[0].set_value(1).run()
     assert not at.exception
     assert any("Overfitting" in w.value for w in at.warning)
+
+
+def test_explore_full_selection_matches_home_and_shows_no_arrow():
+    at = AppTest.from_file(_page("1_Explore.py"), default_timeout=60).run()
+    assert not at.exception
+    tests = next(m for m in at.metric if m.label == "Tests in selection")
+    assert tests.value == "100,000"  # the same sample as the Home page, unknown ages included
+    rate = next(m for m in at.metric if m.label == "Fail rate in selection")
+    assert rate.delta is None or rate.delta == ""
+
+
+def test_home_no_longer_says_models_are_to_be_trained():
+    at = AppTest.from_file(str(HOME), default_timeout=60).run()
+    assert not any("once the" in m.value for m in at.markdown)

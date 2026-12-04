@@ -10,8 +10,8 @@ st.set_page_config(page_title="MOT failure prediction", page_icon="🚗", layout
 st.title("🚗 Will this car fail its MOT?")
 st.markdown(
     "Every car in Great Britain over three years old needs an annual **MOT** roadworthiness "
-    "test. This app explores a 100,000-test random sample of the project's cleaned 2025 MOT data and, once the "
-    "models are trained, will predict how likely a car is to **fail**, using only facts known "
+    "test. This app explores a 100,000-test random sample of the project's cleaned 2025 MOT data and "
+    "predicts how likely a car is to **fail**, using only facts known "
     "*before* the test (age, mileage, make and model, fuel, engine size, region, and the car's "
     "previous MOT)."
 )

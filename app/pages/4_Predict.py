@@ -109,8 +109,9 @@ worst_gap = max(abs(o - m) for o, m in zip(cal["observed"], cal["mean_predicted"
 
 st.divider()
 k1, k2, k3 = st.columns(3)
-k1.metric("Probability of failing", f"{p:.0%}", delta=f"{100 * (p - base_rate):+.0f} points vs the average car",
-          delta_color="inverse")
+points = round(100 * (p - base_rate))
+k1.metric("Probability of failing", f"{p:.0%}",  # red arrow up = riskier than average; none when equal
+          delta=f"{points:+d} points vs the average car" if points else None, delta_color="inverse")
 k2.metric("Riskier than", f"{riskier_than:.0%} of cars", help="Among the 100,000 tested cars of the 2025 app sample.")
 flagged = p >= t
 k3.metric(f"Decision at threshold {t:.2f} (c = {cost_ratio:g})", "Flag: likely fail" if flagged else "Likely pass")

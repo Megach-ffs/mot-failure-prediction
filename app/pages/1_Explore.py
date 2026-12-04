@@ -1,5 +1,6 @@
 """Explore: fail rates across vehicle segments, with filters."""
 
+import pandas as pd
 import plotly.express as px
 import streamlit as st
 
@@ -38,9 +39,13 @@ with st.sidebar:
     areas = sorted(df["postcode_area"].dropna().unique())
     chosen_areas = st.multiselect("Postcode area of the test station (empty = all)", areas)
 
-mask = df["fuel_group"].isin(chosen_fuels) & df["vehicle_age"].between(age_lo, age_hi + 0.999)
-if age_hi == 40:  # the top of the slider means "40 and older"
-    mask |= df["fuel_group"].isin(chosen_fuels) & (df["vehicle_age"] >= age_lo) & (df["vehicle_age"] > 40)
+if (age_lo, age_hi) == (0, 40):  # the full range: every car, including the few with an unknown age
+    age_ok = pd.Series(True, index=df.index)
+else:
+    age_ok = df["vehicle_age"].between(age_lo, age_hi + 0.999)
+    if age_hi == 40:  # the top of the slider means "40 and older"
+        age_ok |= (df["vehicle_age"] >= age_lo) & (df["vehicle_age"] > 40)
+mask = df["fuel_group"].isin(chosen_fuels) & age_ok
 if chosen_makes:
     mask &= df["make"].isin(chosen_makes)
 if chosen_areas:
@@ -52,8 +57,9 @@ if len(view) < MIN_TESTS:
 
 c1, c2, c3 = st.columns(3)
 c1.metric("Tests in selection", f"{len(view):,}")
-c2.metric("Fail rate in selection", f"{view['fail'].mean():.1%}",
-          delta=f"{view['fail'].mean() - df['fail'].mean():+.1%} vs all", delta_color="inverse")
+diff = view["fail"].mean() - df["fail"].mean()
+c2.metric("Fail rate in selection", f"{view['fail'].mean():.1%}",  # no arrow when the selection is everything
+          delta=f"{diff:+.1%} vs all" if abs(diff) >= 0.0005 else None, delta_color="inverse")
 c3.metric("Median mileage", f"{view['test_mileage'].median():,.0f}")
 
 left, right = st.columns(2)
